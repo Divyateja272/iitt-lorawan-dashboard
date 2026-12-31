@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IITTNiF Public Air Quality &amp; LoRaWAN Dashboard</title>
+  <style>
+    :root { --bg:#111217; --panel:#181b1f; --alt:#1f242b; --border:#2b313a; --text:#f3f4f6; --muted:#9ca3af; --green:#4ade80; --cyan:#38bdf8; --red:#f87171; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,sans-serif; }
+    .wrap { max-width:1280px; margin:0 auto; padding:20px; }
+    .top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin-bottom:18px; }
+    .top h1 { margin:0; font-size:1.2rem; }
+    .live { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(74,222,128,.14); color:var(--green); border:1px solid rgba(74,222,128,.35); font-size:.8rem; font-weight:700; }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--green); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(285px,1fr)); gap:14px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+    .name { font-weight:700; font-size:1rem; }
+    .meta { font-size:.75rem; color:var(--muted); margin-top:2px; }
+    .chip { padding:5px 10px; border-radius:6px; font-weight:800; font-size:.85rem; color:#111827; }
+    .metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .box { background:var(--alt); border:1px solid #262c35; border-radius:8px; padding:9px; }
+    .lbl { font-size:.67rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
+    .val { font-size:1.15rem; font-weight:800; margin-top:3px; }
+    .val small { font-size:.7rem; color:var(--muted); }
+    .note { text-align:center; color:var(--muted); font-size:.8rem; margin-top:18px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>IITTNiF Smart Campus — Live Public Dashboard</h1>
+        <div class="meta" id="updated">Connecting...</div>
+      </div>
+      <div class="live"><span class="dot"></span><span id="status">LIVE • 30s</span></div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="note">Public read-only telemetry feed (no credentials or internal IPs exposed).</div>
+  </div>
+
+  <script>
+    // Replace with your Firebase Realtime Database URL after creating it:
+    const FIREBASE_JSON_URL = "https://iitt-lorawan-dashboard-default-rtdb.asia-southeast1.firebasedatabase.app/campus_live.json";
+
+    function colorFor(v) {
+      if (v == null || isNaN(v)) return "#4b5563";
+      if (v <= 50) return "#4ade80";
+      if (v <= 100) return "#a3e635";
+      if (v <= 200) return "#facc15";
+      if (v <= 300) return "#fb923c";
+      return "#f87171";
+    }
+    function fmt(v, d = 1) { return (v == null || isNaN(v)) ? "--" : Number(v).toFixed(d); }
+    function age(iso) {
+      if (!iso) return "No data";
+      const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+      return m < 60 ? `${m}m ago` : `${Math.round(m/60)}h ago`;
+    }
+
+    async function load() {
+      try {
+        const res = await fetch(FIREBASE_JSON_URL);
+        const data = await res.json();
+        if (!data || !data.devices) throw new Error("Empty feed");
+        document.getElementById("updated").textContent = "Last sync: " + new Date(data.updated_at).toLocaleString();
+        const html = Object.values(data.devices).map(d => {
+          const m = d.metrics || {};
+          const score = d.type === "indoor" ? m.iaq : d.type === "outdoor" ? m.aqi : null;
+          const items = d.type === "indoor" ? [
+            ["IAQ", fmt(m.iaq, 1), ""], ["CO₂", fmt(m.co2_ppm, 0), " ppm"], ["TVOC", fmt(m.tvoc_ppb, 0), " ppb"],
+            ["Temp", fmt(m.temperature_c, 1), " °C"], ["Hum", fmt(m.humidity_pct, 1), " %"], ["RSSI", fmt(m.rssi, 0), " dBm"]
+          ] : d.type === "outdoor" ? [
+            ["AQI", fmt(m.aqi, 0), ""], ["PM2.5", fmt(m.pm2_5, 0), " µg/m³"], ["PM10", fmt(m.pm10, 0), " µg/m³"],
+            ["Temp", fmt(m.temperature_c, 1), " °C"], ["Hum", fmt(m.humidity_pct, 1), " %"], ["RSSI", fmt(m.rssi, 0), " dBm"]
+          ] : [
+            ["Temp", fmt(m.temperature_c, 1), " °C"], ["Hum", fmt(m.humidity_pct, 1), " %"], ["Water", fmt(m.water_raw, 0), m.water_leak ? " LEAK" : " DRY"],
+            ["Motion", m.motion ? "YES" : "NO", ""], ["RSSI", fmt(m.rssi, 0), " dBm"], ["SNR", fmt(m.snr, 1), " dB"]
+          ];
+          const badge = d.type === "bench"
+            ? `<div class="chip" style="background:${m.water_leak ? '#f87171' : '#38bdf8'}">${m.water_leak ? 'LEAK' : 'OK'}</div>`
+            : `<div class="chip" style="background:${colorFor(score)}">${score == null ? '--' : Math.round(score)}</div>`;
+          return `<div class="card">
+            <div class="hdr"><div><div class="name">${d.label}</div><div class="meta">${d.name} • ${age(d.last_time)}</div></div>${badge}</div>
+            <div class="metrics">${items.map(([l,v,u]) => `<div class="box"><div class="lbl">${l}</div><div class="val">${v}<small>${u}</small></div></div>`).join("")}</div>
+          </div>`;
+        }).join("");
+        document.getElementById("grid").innerHTML = html;
+      } catch (e) {
+        document.getElementById("status").textContent = "WAITING FOR FIREBASE URL";
+        document.getElementById("updated").textContent = "Set FIREBASE_JSON_URL in public_dashboard.html after creating your Firebase Realtime Database.";
+      }
+    }
+    load();
+    setInterval(load, 30000);
+  </script>
+</body>
+</html>
