@@ -3,97 +3,338 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IITTNiF Public Air Quality &amp; LoRaWAN Dashboard</title>
+  <title>IITTNiF — Public LoRaWAN &amp; Air Quality Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    :root { --bg:#111217; --panel:#181b1f; --alt:#1f242b; --border:#2b313a; --text:#f3f4f6; --muted:#9ca3af; --green:#4ade80; --cyan:#38bdf8; --red:#f87171; }
+    :root { --bg:#111217; --panel:#181b1f; --alt:#1f242b; --border:#2b313a; --text:#f3f4f6; --muted:#9ca3af; }
     * { box-sizing:border-box; }
-    body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",system-ui,sans-serif; }
-    .wrap { max-width:1280px; margin:0 auto; padding:20px; }
-    .top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin-bottom:18px; }
-    .top h1 { margin:0; font-size:1.2rem; }
-    .live { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(74,222,128,.14); color:var(--green); border:1px solid rgba(74,222,128,.35); font-size:.8rem; font-weight:700; }
-    .dot { width:8px; height:8px; border-radius:50%; background:var(--green); }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(285px,1fr)); gap:14px; }
-    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
-    .hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-    .name { font-weight:700; font-size:1rem; }
-    .meta { font-size:.75rem; color:var(--muted); margin-top:2px; }
-    .chip { padding:5px 10px; border-radius:6px; font-weight:800; font-size:.85rem; color:#111827; }
-    .metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-    .box { background:var(--alt); border:1px solid #262c35; border-radius:8px; padding:9px; }
-    .lbl { font-size:.67rem; color:var(--muted); text-transform:uppercase; font-weight:700; }
-    .val { font-size:1.15rem; font-weight:800; margin-top:3px; }
-    .val small { font-size:.7rem; color:var(--muted); }
-    .note { text-align:center; color:var(--muted); font-size:.8rem; margin-top:18px; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:"Inter","Segoe UI",system-ui,sans-serif; }
+    .wrap { max-width:1460px; margin:0 auto; padding:14px 20px 30px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:10px 14px; margin-bottom:14px; background:var(--panel); border:1px solid var(--border); border-radius:10px; }
+    .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+    .tab { border:1px solid var(--border); background:var(--alt); color:var(--muted); padding:8px 15px; border-radius:7px; font-size:.85rem; font-weight:700; cursor:pointer; }
+    .tab.active { background:#2563eb; border-color:#3b82f6; color:#fff; }
+    .top-right { display:flex; align-items:center; gap:10px; }
+    .live-badge { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; font-size:.78rem; font-weight:800; background:rgba(74,222,128,.14); color:#4ade80; border:1px solid rgba(74,222,128,.4); }
+    .live-dot { width:8px; height:8px; border-radius:50%; background:#4ade80; box-shadow:0 0 10px #4ade80; animation:pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+    .pill { padding:6px 12px; border-radius:7px; font-size:.78rem; font-weight:600; background:var(--alt); border:1px solid var(--border); color:#d1d5db; }
+    .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+    .panel-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+    .panel-title { font-size:.96rem; font-weight:700; margin:0; }
+    .panel-sub { font-size:.75rem; color:var(--muted); margin-top:2px; }
+    .badge { padding:4px 10px; border-radius:999px; font-size:.74rem; font-weight:700; }
+    .badge.online { background:rgba(74,222,128,.16); color:#4ade80; border:1px solid rgba(74,222,128,.35); }
+    .badge.offline { background:rgba(248,113,113,.16); color:#f87171; border:1px solid rgba(248,113,113,.35); }
+    .all-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px; }
+    .all-metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+    .m-box { background:var(--alt); border:1px solid #262c35; border-radius:8px; padding:9px 10px; }
+    .m-box .ml { font-size:.67rem; text-transform:uppercase; color:var(--muted); font-weight:700; }
+    .m-box .mv { font-size:1.15rem; font-weight:800; margin-top:3px; }
+    .m-box .mv small { font-size:.7rem; color:var(--muted); }
+    .dev-row { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-radius:8px; background:var(--alt); border:1px solid transparent; cursor:pointer; margin-bottom:8px; }
+    .dev-row:last-child { margin-bottom:0; }
+    .dev-row.selected { border-color:#38bdf8; background:#1e2631; }
+    .dev-left { display:flex; align-items:center; gap:12px; }
+    .status-dot { width:10px; height:10px; border-radius:50%; background:#4ade80; box-shadow:0 0 8px #4ade80; }
+    .status-dot.off { background:#f87171; box-shadow:none; }
+    .dev-name { font-weight:700; font-size:.94rem; }
+    .dev-meta { font-size:.75rem; color:var(--muted); margin-top:2px; }
+    .score-chip { min-width:58px; text-align:center; padding:7px 11px; border-radius:6px; font-weight:800; font-size:.95rem; color:#111827; }
+    .kpi-5 { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:14px; }
+    @media(max-width:1100px){ .kpi-5{ grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); } }
+    .kpi { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+    .kpi-lbl { font-size:.82rem; color:#d1d5db; font-weight:600; margin-bottom:8px; }
+    .kpi-val { font-size:1.9rem; font-weight:800; line-height:1.1; }
+    .kpi-val small { font-size:.85rem; font-weight:600; color:#d1d5db; margin-left:3px; }
+    .kpi-bar { height:5px; background:#262b33; border-radius:999px; margin-top:12px; overflow:hidden; }
+    .kpi-fill { height:100%; border-radius:999px; }
+    .grid-saqs { display:grid; grid-template-columns:1.1fr .95fr 1.15fr; gap:14px; margin-bottom:14px; }
+    .grid-iaqs { display:grid; grid-template-columns:1.25fr .95fr; gap:14px; margin-bottom:14px; }
+    .grid-insights { display:grid; grid-template-columns:1.05fr 1fr; gap:14px; }
+    @media(max-width:1150px){ .grid-saqs,.grid-iaqs,.grid-insights{ grid-template-columns:1fr; } }
+    .hero-num { font-size:4.2rem; font-weight:800; line-height:1; margin:12px 0 6px; }
+    .hero-label { font-size:1.6rem; font-weight:800; margin-bottom:6px; }
+    .scale-wrap { position:relative; margin:24px 0 10px; }
+    .scale-bar { height:7px; border-radius:999px; background:linear-gradient(90deg,#4ade80 0% 10%,#a3e635 10% 20%,#facc15 20% 40%,#fb923c 40% 60%,#f87171 60% 80%,#a855f7 80% 100%); }
+    .scale-pointer { position:absolute; top:-11px; transform:translateX(-50%); width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-top:9px solid #e5e7eb; }
+    .scale-ticks { display:flex; justify-content:space-between; font-size:.72rem; color:var(--muted); margin-top:6px; }
+    .cat-legend { display:grid; grid-template-columns:repeat(3,auto); gap:7px 14px; margin-top:12px; font-size:.72rem; color:#cbd5e1; }
+    .cat-item { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+    .cat-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+    .trend-card { display:flex; align-items:center; justify-content:space-between; padding:16px 18px 16px 20px; border-radius:10px; background:var(--alt); border:1px solid #262c35; margin-bottom:10px; position:relative; overflow:hidden; }
+    .trend-card:last-child { margin-bottom:0; }
+    .trend-stripe { position:absolute; left:0; top:0; bottom:0; width:6px; }
+    .trend-lbl { font-size:.9rem; font-weight:700; }
+    .trend-val { font-size:1.2rem; font-weight:800; }
+    #campusMap { width:100%; height:360px; border-radius:8px; z-index:1; }
+    .map-wrap { position:relative; }
+    .map-legend { position:absolute; bottom:14px; left:14px; z-index:500; background:rgba(17,18,23,.92); border:1px solid var(--border); border-radius:8px; padding:9px 11px; font-size:.72rem; }
+    .map-legend div { display:flex; align-items:center; gap:7px; margin-top:3px; }
+    .bsec-flex { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
+    .bsec-ring { width:210px; height:210px; position:relative; display:grid; place-items:center; }
+    .bsec-leaf { position:absolute; }
+    .heatmap { display:grid; grid-template-columns:72px repeat(7,1fr); gap:4px; align-items:center; font-size:.68rem; color:var(--muted); }
+    .hm-cell { height:24px; border-radius:4px; background:#1e2329; cursor:pointer; }
+    .hm-cell:hover { outline:1px solid #fff; }
+    .hm-day { text-align:center; font-size:.7rem; color:#cbd5e1; margin-top:4px; }
+    .minmax-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+    .mm-card { display:flex; align-items:center; justify-content:space-between; background:var(--alt); border:1px solid #262c35; border-radius:8px; padding:11px 14px; }
+    .month-bar { height:24px; background:#262b33; border-radius:6px; overflow:hidden; margin:12px 0 6px; }
+    .month-fill { height:100%; border-radius:6px; }
+    .month-cats { background:#14171c; border:1px solid #252b34; border-radius:8px; padding:12px 14px; margin-top:12px; }
+    .mc-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 20px; margin-top:10px; font-size:.8rem; }
+    .mc-row { display:flex; align-items:center; gap:9px; }
+    .mc-sw { width:12px; height:9px; border-radius:3px; flex-shrink:0; }
+    .hidden { display:none !important; }
+    #hmTooltip { position:fixed; display:none; pointer-events:none; z-index:9999; background:rgba(17,18,23,.96); border:1px solid #4b5563; border-radius:6px; padding:6px 10px; font-size:12px; color:#f3f4f6; }
   </style>
 </head>
 <body>
+  <div id="hmTooltip"></div>
   <div class="wrap">
-    <div class="top">
-      <div>
-        <h1>IITTNiF Smart Campus — Live Public Dashboard</h1>
-        <div class="meta" id="updated">Connecting...</div>
+    <div class="topbar">
+      <div class="tabs">
+        <button class="tab active" id="tabAll" onclick="switchView('all')">All Live</button>
+        <button class="tab" id="tabSaqs" onclick="switchView('saqs')">S-AQS (Outdoor)</button>
+        <button class="tab" id="tabIaqs" onclick="switchView('iaqs')">I-AQS (Indoor &bull; TIH)</button>
+        <button class="tab" id="tabXiao" onclick="switchView('xiao')">XIAO_S3_01 (Sensors)</button>
       </div>
-      <div class="live"><span class="dot"></span><span id="status">LIVE • 30s</span></div>
+      <div class="top-right">
+        <div class="live-badge"><span class="live-dot"></span>LIVE &bull; 30s</div>
+        <div class="pill" id="updTime">Connecting...</div>
+      </div>
     </div>
-    <div class="grid" id="grid"></div>
-    <div class="note">Public read-only telemetry feed (no credentials or internal IPs exposed).</div>
+
+    <div id="viewAll">
+      <div class="panel">
+        <div class="panel-hdr"><div class="panel-title">IITTNiF Smart Campus — All Live Devices</div><span class="badge online" id="allOnCount">0 / 4 Live</span></div>
+        <div class="all-grid" id="allGrid"></div>
+      </div>
+    </div>
+
+    <div id="viewSaqs" class="hidden">
+      <div class="panel">
+        <div class="panel-hdr"><div class="panel-title">My Devices</div><div style="display:flex;gap:8px"><span class="badge online" id="saqsOn">0 Online</span><span class="badge offline" id="saqsOff">0 Offline</span></div></div>
+        <div id="saqsDevList"></div>
+      </div>
+      <div class="kpi-5" id="saqsKpis"></div>
+      <div class="grid-saqs">
+        <div class="panel" style="margin:0">
+          <div class="panel-title">Air Quality Index (AQI - India)</div>
+          <div class="hero-num" id="sAqiNum">--</div>
+          <div class="hero-label" id="sAqiLbl">--</div>
+          <div class="panel-sub">CPCB Standard (0–500)</div>
+          <div class="scale-wrap"><div class="scale-bar"></div><div class="scale-pointer" id="sAqiPtr"></div><div class="scale-ticks"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span><span>500</span></div></div>
+          <div class="cat-legend">
+            <div class="cat-item"><span class="cat-dot" style="background:#4ade80"></span>0-50 Good</div>
+            <div class="cat-item"><span class="cat-dot" style="background:#a3e635"></span>51-100 Satis.</div>
+            <div class="cat-item"><span class="cat-dot" style="background:#facc15"></span>101-200 Mod.</div>
+            <div class="cat-item"><span class="cat-dot" style="background:#fb923c"></span>201-300 Poor</div>
+            <div class="cat-item"><span class="cat-dot" style="background:#f87171"></span>301-400 V.Poor</div>
+            <div class="cat-item"><span class="cat-dot" style="background:#a855f7"></span>401-500 Severe</div>
+          </div>
+        </div>
+        <div class="panel" style="margin:0">
+          <div class="panel-title">Avg. AQI Trends</div>
+          <div class="panel-sub" style="margin-bottom:10px">Average Air Quality Index Trends</div>
+          <div id="saqsTrends"></div>
+        </div>
+        <div class="panel map-wrap" style="margin:0;padding:8px">
+          <div id="campusMap"></div>
+          <div class="map-legend"><b>Device Details</b><div><span class="cat-dot" style="background:#4ade80"></span>&lt; 51</div><div><span class="cat-dot" style="background:#a3e635"></span>51+</div><div><span class="cat-dot" style="background:#facc15"></span>101+</div><div><span class="cat-dot" style="background:#fb923c"></span>201+</div></div>
+        </div>
+      </div>
+      <div class="grid-insights">
+        <div class="panel" style="margin:0"><div class="panel-hdr"><div class="panel-title">Weekly Insights</div><span class="pill" id="wkRange">--</span></div><div class="heatmap" id="wkHeatmap"></div><div class="minmax-row" id="wkMinMax"></div></div>
+        <div class="panel" style="margin:0">
+          <div class="panel-hdr"><div class="panel-title">Monthly Insights</div><span class="pill" id="moName">--</span></div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:8px">
+            <div style="display:flex;align-items:center;gap:14px"><span style="font-size:.82rem;color:var(--muted)">Monthly<br>Avg.</span><span style="font-size:2.8rem;font-weight:800" id="moAvg">--</span></div>
+            <div style="font-size:.82rem;color:var(--muted)" id="moLatest">--</div>
+          </div>
+          <div class="month-bar"><div class="month-fill" id="moFill"></div></div>
+          <div class="month-cats"><div style="font-size:.84rem;font-weight:700" id="moCatTitle">--</div><div class="mc-grid" id="moCatGrid"></div></div>
+          <div class="minmax-row" id="moMinMax"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="viewIaqs" class="hidden">
+      <div class="panel"><div class="panel-hdr"><div class="panel-title">My Devices</div><span class="badge online" id="iaqsOn">0 Online</span></div><div id="iaqsDevList"></div></div>
+      <div class="kpi-5" id="iaqsKpis"></div>
+      <div class="grid-iaqs">
+        <div class="panel" style="margin:0">
+          <div class="panel-title">Indoor Air Quality &bull; Bosch BSEC</div>
+          <div class="bsec-flex" style="margin-top:10px">
+            <div><div class="hero-num" id="iIaqNum">--</div><div class="hero-label" id="iIaqLbl">--</div><div class="panel-sub" id="iIaqAcc">Accuracy --</div></div>
+            <div class="bsec-ring">
+              <svg width="210" height="210" viewBox="0 0 220 220">
+                <circle cx="110" cy="110" r="88" fill="none" stroke="#262b33" stroke-width="14" stroke-dasharray="415 560" stroke-linecap="round" transform="rotate(135 110 110)"/>
+                <circle id="bsecArc" cx="110" cy="110" r="88" fill="none" stroke="#4ade80" stroke-width="14" stroke-dasharray="0 560" stroke-linecap="round" transform="rotate(135 110 110)"/>
+              </svg>
+              <svg class="bsec-leaf" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#a3e635" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+            </div>
+          </div>
+          <div class="scale-wrap"><div class="scale-bar"></div><div class="scale-pointer" id="iIaqPtr"></div><div class="scale-ticks"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span><span>500</span></div></div>
+        </div>
+        <div class="panel" style="margin:0"><div class="panel-title">Average IAQ</div><div class="panel-sub" style="margin-bottom:10px">Bosch BSEC indoor air quality</div><div id="iaqsTrends"></div></div>
+      </div>
+    </div>
+
+    <div id="viewXiao" class="hidden">
+      <div class="panel"><div class="panel-hdr"><div class="panel-title">XIAO_S3_01 &bull; Live Sensors</div><span class="badge online" id="xiaoBadge">LIVE</span></div><div class="kpi-5" id="xiaoKpis" style="margin-bottom:0"></div></div>
+      <div class="panel">
+        <div class="panel-hdr"><div class="panel-title">LoRaWAN Signal Strength (Last 1 Hour)</div><span class="badge online" id="xiaoSigLbl">--</span></div>
+        <div class="kpi-5" id="xiaoRfCards" style="margin-bottom:14px"></div>
+        <div class="grid-insights">
+          <div style="background:var(--alt);border:1px solid #262c35;border-radius:8px;padding:12px"><div style="font-size:.82rem;font-weight:700;color:#4ade80;margin-bottom:6px">RSSI (dBm)</div><canvas id="xiaoRssiChart" style="width:100%;height:210px;display:block"></canvas></div>
+          <div style="background:var(--alt);border:1px solid #262c35;border-radius:8px;padding:12px"><div style="font-size:.82rem;font-weight:700;color:#c084fc;margin-bottom:6px">SNR (dB)</div><canvas id="xiaoSnrChart" style="width:100%;height:210px;display:block"></canvas></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
-    // Replace with your Firebase Realtime Database URL after creating it:
     const FIREBASE_JSON_URL = "https://iitt-lorawan-dashboard-default-rtdb.asia-southeast1.firebasedatabase.app/campus_live.json";
+    const SLOT_LABELS = ['12-02AM','02-04AM','04-06AM','06-08AM','08-10AM','10-12PM','12-02PM','02-04PM','04-06PM','06-08PM','08-10PM','10-12AM'];
+    let SNAP = null, selectedSaqs = 'S-AQS_AD1DCA60', map = null, markers = [];
 
-    function colorFor(v) {
-      if (v == null || isNaN(v)) return "#4b5563";
-      if (v <= 50) return "#4ade80";
-      if (v <= 100) return "#a3e635";
-      if (v <= 200) return "#facc15";
-      if (v <= 300) return "#fb923c";
-      return "#f87171";
+    const aqiColor = v => v == null || isNaN(v) ? '#4b5563' : v <= 50 ? '#4ade80' : v <= 100 ? '#a3e635' : v <= 200 ? '#facc15' : v <= 300 ? '#fb923c' : v <= 400 ? '#f87171' : '#a855f7';
+    const aqiLabel = v => v <= 50 ? 'Good' : v <= 100 ? 'Satisfactory' : v <= 200 ? 'Moderate' : v <= 300 ? 'Poor' : v <= 400 ? 'Very Poor' : 'Severe';
+    const iaqLabel = v => v <= 50 ? 'Excellent' : v <= 100 ? 'Good' : v <= 150 ? 'Light' : v <= 200 ? 'Moderate' : v <= 250 ? 'Heavy' : v <= 350 ? 'Severe' : 'Extreme';
+    const fmt = (v, d = 1) => v == null || isNaN(v) ? '--' : Number(v).toFixed(d);
+    const isOnline = iso => iso && (Date.now() - new Date(iso).getTime()) < 3600000;
+    const ageText = iso => { if (!iso) return 'Never'; const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m}m ago` : `${Math.round(m/60)}h ago`; };
+
+    function switchView(v) {
+      ['all','saqs','iaqs','xiao'].forEach(k => {
+        document.getElementById('tab' + k[0].toUpperCase() + k.slice(1)).className = 'tab' + (v === k ? ' active' : '');
+        document.getElementById('view' + k[0].toUpperCase() + k.slice(1)).className = v === k ? '' : 'hidden';
+      });
+      if (v === 'saqs' && map) setTimeout(() => map.invalidateSize(), 150);
+      if (v === 'xiao' && SNAP) setTimeout(() => renderXiao(), 60);
     }
-    function fmt(v, d = 1) { return (v == null || isNaN(v)) ? "--" : Number(v).toFixed(d); }
-    function age(iso) {
-      if (!iso) return "No data";
-      const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-      return m < 60 ? `${m}m ago` : `${Math.round(m/60)}h ago`;
+
+    function drawRfPlot(id, pts, color, unit, thr) {
+      const c = document.getElementById(id); if (!c) return;
+      const dpr = window.devicePixelRatio || 1, r = c.getBoundingClientRect();
+      const W = Math.max(260, Math.round(r.width || 480)), H = Math.max(190, Math.round(r.height || 210));
+      c.width = W * dpr; c.height = H * dpr;
+      const ctx = c.getContext('2d'); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, W, H);
+      if (!pts.length) { ctx.fillStyle = '#9ca3af'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('No RF data in last 1h', W/2, H/2); return; }
+      const pL=44, pR=14, pT=14, pB=24, ts = pts.map(p => new Date(p.t).getTime()), vs = pts.map(p => p.v);
+      let tMin = Math.min(...ts), tMax = Math.max(...ts); if (tMin === tMax) { tMin -= 60000; tMax += 60000; }
+      let vMin = Math.min(...vs, thr), vMax = Math.max(...vs, thr); if (vMin === vMax) { vMin -= 2; vMax += 2; }
+      const pad = (vMax - vMin) * 0.12; vMin -= pad; vMax += pad;
+      const xOf = t => pL + ((t - tMin)/(tMax - tMin))*(W - pL - pR), yOf = v => H - pB - ((v - vMin)/(vMax - vMin))*(H - pT - pB);
+      ctx.strokeStyle = 'rgba(148,163,184,.14)'; ctx.fillStyle = '#9ca3af'; ctx.font = '11px sans-serif';
+      for (let i=0;i<=4;i++){ const y = pT + (i/4)*(H-pT-pB); ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(W-pR,y); ctx.stroke(); ctx.textAlign='right'; ctx.fillText((vMax-(i/4)*(vMax-vMin)).toFixed(0), pL-6, y+4); }
+      ctx.textAlign = 'center'; for (let i=0;i<=3;i++){ const t = tMin + (i/3)*(tMax-tMin); ctx.fillText(new Date(t).toLocaleTimeString([],{hour12:false,hour:'2-digit',minute:'2-digit'}), xOf(t), H-6); }
+      ctx.save(); ctx.setLineDash([5,4]); ctx.strokeStyle='rgba(248,113,113,.55)'; ctx.beginPath(); ctx.moveTo(pL,yOf(thr)); ctx.lineTo(W-pR,yOf(thr)); ctx.stroke(); ctx.restore();
+      ctx.beginPath(); pts.forEach((p,i) => i===0 ? ctx.moveTo(xOf(new Date(p.t).getTime()),yOf(p.v)) : ctx.lineTo(xOf(new Date(p.t).getTime()),yOf(p.v))); ctx.strokeStyle=color; ctx.lineWidth=2.4; ctx.stroke();
+      const last = pts[pts.length-1]; ctx.beginPath(); ctx.arc(xOf(new Date(last.t).getTime()), yOf(last.v), 4, 0, Math.PI*2); ctx.fillStyle=color; ctx.fill();
+      ctx.fillStyle='#f3f4f6'; ctx.textAlign='right'; ctx.font='bold 11px sans-serif'; ctx.fillText(`${last.v.toFixed(1)}${unit}`, W-pR, pT+12);
+    }
+
+    function renderAll() {
+      const devs = Object.values(SNAP.devices || {});
+      let liveCnt = 0;
+      document.getElementById('allGrid').innerHTML = devs.map(d => {
+        const on = isOnline(d.last_time); if (on) liveCnt++;
+        const m = d.metrics || {};
+        const items = d.type === 'indoor' ? [['IAQ',fmt(m.iaq,1),''],['CO₂',fmt(m.co2_ppm,0),' ppm'],['TVOC',fmt(m.tvoc_ppb,0),' ppb'],['Temp',fmt(m.temperature_c,1),' °C'],['Hum',fmt(m.humidity_pct,1),' %'],['RSSI',fmt(m.rssi,0),' dBm']]
+          : d.type === 'outdoor' ? [['AQI',fmt(m.aqi,0),''],['PM2.5',fmt(m.pm2_5,0),' µg/m³'],['PM10',fmt(m.pm10,0),' µg/m³'],['Temp',fmt(m.temperature_c,1),' °C'],['Hum',fmt(m.humidity_pct,1),' %'],['RSSI',fmt(m.rssi,0),' dBm']]
+          : [['Temp',fmt(m.temperature_c,1),' °C'],['Hum',fmt(m.humidity_pct,1),' %'],['Water',fmt(m.water_raw,0),m.water_leak?' LEAK':' DRY'],['Motion',m.motion?'YES':'NO',''],['RSSI',fmt(m.rssi,0),' dBm'],['SNR',fmt(m.snr,1),' dB']];
+        const badge = d.type === 'bench' ? `<div class="score-chip" style="background:${m.water_leak?'#f87171':'#38bdf8'}">${m.water_leak?'LEAK':'OK'}</div>` : `<div class="score-chip" style="background:${aqiColor(d.type==='indoor'?m.iaq:m.aqi)}">${fmt(d.type==='indoor'?m.iaq:m.aqi,0)}</div>`;
+        return `<div class="panel" style="margin:0;cursor:pointer" onclick="switchView('${d.type==='indoor'?'iaqs':d.type==='outdoor'?'saqs':'xiao'}')">
+          <div class="panel-hdr" style="margin-bottom:6px"><div class="dev-left"><span class="status-dot ${on?'':'off'}"></span><div><div class="dev-name">${d.label}</div><div class="dev-meta">${d.name} &bull; ${ageText(d.last_time)}</div></div></div>${badge}</div>
+          <div class="all-metrics">${items.map(([k,v,u])=>`<div class="m-box"><div class="ml">${k}</div><div class="mv">${v}<small>${u}</small></div></div>`).join('')}</div></div>`;
+      }).join('');
+      document.getElementById('allOnCount').textContent = `${liveCnt} / ${devs.length} Live`;
+    }
+
+    function renderSaqs() {
+      const outdoor = Object.values(SNAP.devices || {}).filter(d => d.type === 'outdoor');
+      const onCnt = outdoor.filter(d => isOnline(d.last_time)).length;
+      document.getElementById('saqsOn').textContent = `${onCnt} Online`;
+      document.getElementById('saqsOff').textContent = `${outdoor.length - onCnt} Offline`;
+      document.getElementById('saqsDevList').innerHTML = outdoor.map(d => `<div class="dev-row ${d.name===selectedSaqs?'selected':''}" onclick="selectedSaqs='${d.name}';renderSaqs()">
+        <div class="dev-left"><span class="status-dot ${isOnline(d.last_time)?'':'off'}"></span><div><div class="dev-name">${d.label}</div><div class="dev-meta">Last seen: ${ageText(d.last_time)}</div></div></div>
+        <div class="score-chip" style="background:${aqiColor(d.metrics.aqi)}">${fmt(d.metrics.aqi,0)}</div></div>`).join('');
+      const dev = outdoor.find(d => d.name === selectedSaqs) || outdoor[0]; if (!dev) return;
+      const m = dev.metrics || {};
+      const kpis = [['PM1',fmt(m.pm1,0),'µg/m³','#4ade80',100],['PM2.5',fmt(m.pm2_5,0),'µg/m³','#a3e635',150],['PM 10',fmt(m.pm10,0),'µg/m³','#a3e635',250],['Humidity',fmt(m.humidity_pct,1),'%H','#38bdf8',100],['Temperature',fmt(m.temperature_c,1),'°C','#fb923c',50]];
+      document.getElementById('saqsKpis').innerHTML = kpis.map(([l,v,u,c,mx])=>`<div class="kpi"><div class="kpi-lbl">${l}</div><div class="kpi-val" style="color:${c}">${v}<small>${u}</small></div><div class="kpi-bar"><div class="kpi-fill" style="width:${isNaN(parseFloat(v))?0:Math.min(100,Math.max(5,(parseFloat(v)/mx)*100))}%;background:${c}"></div></div></div>`).join('');
+      const col = aqiColor(m.aqi);
+      document.getElementById('sAqiNum').textContent = fmt(m.aqi,0); document.getElementById('sAqiNum').style.color = col;
+      document.getElementById('sAqiLbl').textContent = m.aqi == null ? '--' : aqiLabel(m.aqi); document.getElementById('sAqiLbl').style.color = col;
+      document.getElementById('sAqiPtr').style.left = `${m.aqi == null ? 0 : Math.min(100,(m.aqi/500)*100)}%`;
+      const av = dev.averages || {};
+      document.getElementById('saqsTrends').innerHTML = [['1 Hour Avg',av['1h']],['8 Hour Avg',av['8h']],['12 Hour Avg',av['12h']],['24 Hour Avg',av['24h']]].map(([l,v])=>`<div class="trend-card"><div class="trend-stripe" style="background:${aqiColor(v)}"></div><div class="trend-lbl">${l}</div><div class="trend-val" style="color:${aqiColor(v)}">${v==null?'--':Math.round(v)+' AQI'}</div></div>`).join('');
+      if (!map) { map = L.map('campusMap').setView([13.7115, 79.5918], 15); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OSM'}).addTo(map); }
+      markers.forEach(x => map.removeLayer(x)); markers = [];
+      outdoor.forEach(d => { const lat = d.metrics.latitude, lon = d.metrics.longitude; if (!lat || !lon) return; markers.push(L.circleMarker([lat,lon],{radius:d.name===selectedSaqs?13:10,color:'#111827',weight:2,fillColor:aqiColor(d.metrics.aqi),fillOpacity:.95}).addTo(map).bindPopup(`<b>${d.name}</b><br>AQI: ${fmt(d.metrics.aqi,0)}`)); });
+      const ins = (SNAP.insights || {})[dev.name];
+      if (ins) {
+        const wk = ins.weekly, mo = ins.monthly;
+        document.getElementById('wkRange').textContent = wk.range_label;
+        let h = ''; for (let s=0;s<12;s++){ h += `<div style="font-size:.66rem">${SLOT_LABELS[s]}</div>`; for (const day of wk.days){ const val = wk.slots[`${day}|${s}`]; h += `<div class="hm-cell" style="background:${val!=null?aqiColor(val):'#1f2329'}" data-tip="${day} • ${SLOT_LABELS[s]}: ${val!=null?Math.round(val)+' AQI':'No data'}"></div>`; } }
+        h += `<div></div>` + wk.days.map(d => `<div class="hm-day">${d}</div>`).join('');
+        const hm = document.getElementById('wkHeatmap'); hm.innerHTML = h;
+        const tt = document.getElementById('hmTooltip'); hm.querySelectorAll('.hm-cell').forEach(c => { c.onmousemove = e => { tt.textContent = c.dataset.tip; tt.style.display='block'; tt.style.left=(e.clientX+12)+'px'; tt.style.top=(e.clientY-26)+'px'; }; c.onmouseleave = () => tt.style.display='none'; });
+        const mm = (o,l) => o ? `<div class="mm-card"><div><div style="font-weight:700">${l}</div><div class="dev-meta">on ${o.date}</div></div><div class="score-chip" style="background:${aqiColor(o.val)}">${o.val}</div></div>` : '';
+        document.getElementById('wkMinMax').innerHTML = mm(wk.min,'Min.') + mm(wk.max,'Max');
+        document.getElementById('moName').textContent = ins.month_short;
+        document.getElementById('moAvg').textContent = mo.avg ?? '--'; document.getElementById('moAvg').style.color = aqiColor(mo.avg);
+        document.getElementById('moLatest').innerHTML = mo.latest ? `On ${mo.latest.date} <b style="color:#fff">${mo.latest.val}</b> AQI` : '--';
+        document.getElementById('moFill').style.width = `${Math.min(100,Math.round((ins.day_of_month/ins.days_in_month)*100))}%`; document.getElementById('moFill').style.background = aqiColor(mo.avg);
+        document.getElementById('moCatTitle').textContent = `In ${ins.month_name}:`;
+        document.getElementById('moCatGrid').innerHTML = [['Good','#4ade80'],['Poor','#fb923c'],['Satisfactory','#a3e635'],['Very Poor','#f87171'],['Moderate','#facc15'],['Severe','#a855f7']].map(([k,c])=>`<div class="mc-row"><span class="mc-sw" style="background:${c}"></span><span style="color:#9ca3af;min-width:52px">${mo.counts[k]||0} Days</span><b>${k}</b></div>`).join('');
+        document.getElementById('moMinMax').innerHTML = mm(mo.min,'Min.') + mm(mo.max,'Max');
+      }
+    }
+
+    function renderIaqs() {
+      const d = (SNAP.devices || {})['I-AQS_8F502450']; if (!d) return;
+      const m = d.metrics || {}, on = isOnline(d.last_time), col = aqiColor(m.iaq);
+      document.getElementById('iaqsOn').textContent = on ? '1 Online' : '0 Online';
+      document.getElementById('iaqsDevList').innerHTML = `<div class="dev-row selected"><div class="dev-left"><span class="status-dot ${on?'':'off'}"></span><div><div class="dev-name">${d.label}</div><div class="dev-meta">${d.name} &bull; ${ageText(d.last_time)}</div></div></div><div class="score-chip" style="background:${col}">${fmt(m.iaq,0)} IAQ</div></div>`;
+      const kpis = [['CO₂ eq',fmt(m.co2_ppm,0),'ppm','#38bdf8',2000],['TVOC',fmt(m.tvoc_ppb,0),'ppb','#c084fc',1000],['Temperature',fmt(m.temperature_c,1),'°C','#fb923c',50],['Humidity',fmt(m.humidity_pct,1),'%','#38bdf8',100],['Pressure',fmt(m.pressure_hpa,1),'hPa','#c084fc',1050]];
+      document.getElementById('iaqsKpis').innerHTML = kpis.map(([l,v,u,c,mx])=>`<div class="kpi"><div class="kpi-lbl">${l}</div><div class="kpi-val" style="color:${c}">${v}<small>${u}</small></div><div class="kpi-bar"><div class="kpi-fill" style="width:${isNaN(parseFloat(v))?0:Math.min(100,Math.max(5,(parseFloat(v)/mx)*100))}%;background:${c}"></div></div></div>`).join('');
+      document.getElementById('iIaqNum').textContent = fmt(m.iaq,0); document.getElementById('iIaqNum').style.color = col;
+      document.getElementById('iIaqLbl').textContent = m.iaq == null ? '--' : iaqLabel(m.iaq); document.getElementById('iIaqLbl').style.color = col;
+      document.getElementById('iIaqAcc').textContent = `Accuracy ${m.iaq_acc ?? '--'} • ${m.iaq_acc_label ?? ''}`;
+      document.getElementById('iIaqPtr').style.left = `${m.iaq == null ? 0 : Math.min(100,(m.iaq/500)*100)}%`;
+      document.getElementById('bsecArc').setAttribute('stroke', col); document.getElementById('bsecArc').setAttribute('stroke-dasharray', `${m.iaq==null?0:Math.min(415,(m.iaq/500)*415).toFixed(0)} 560`);
+      const av = d.averages || {};
+      document.getElementById('iaqsTrends').innerHTML = [['1 Hour Avg',av['1h']],['8 Hour Avg',av['8h']],['12 Hour Avg',av['12h']],['24 Hour Avg',av['24h']]].map(([l,v])=>`<div class="trend-card"><div class="trend-stripe" style="background:${aqiColor(v)}"></div><div class="trend-lbl">${l}</div><div class="trend-val" style="color:${aqiColor(v)}">${v==null?'--':Math.round(v)+' IAQ'}</div></div>`).join('');
+    }
+
+    function renderXiao() {
+      const d = (SNAP.devices || {})['XIAO_S3_01']; if (!d) return;
+      const m = d.metrics || {}, on = isOnline(d.last_time), sfMap = {0:'SF12',1:'SF11',2:'SF10',3:'SF9',4:'SF8',5:'SF7'};
+      const sig = m.rssi == null ? ['--','offline'] : m.rssi > -75 ? ['EXCELLENT','online'] : m.rssi > -90 ? ['GOOD','online'] : m.rssi > -105 ? ['FAIR','online'] : ['WEAK','offline'];
+      document.getElementById('xiaoBadge').textContent = on ? `LIVE • ${ageText(d.last_time)}` : `IDLE • ${ageText(d.last_time)}`;
+      document.getElementById('xiaoBadge').className = 'badge ' + (on ? 'online' : 'offline');
+      document.getElementById('xiaoSigLbl').textContent = sig[0]; document.getElementById('xiaoSigLbl').className = 'badge ' + sig[1];
+      document.getElementById('xiaoKpis').innerHTML = [['Temperature',fmt(m.temperature_c,1),'°C','#fb923c',50],['Humidity',fmt(m.humidity_pct,1),'%','#38bdf8',100],['Water Raw',fmt(m.water_raw,0),m.water_leak?'LEAK!':'DRY',m.water_leak?'#f87171':'#4ade80',4095],['Motion (PIR)',m.motion?'YES':'NO','D2',m.motion?'#facc15':'#4ade80',1],['RSSI',fmt(m.rssi,0),'dBm','#4ade80',1]].map(([l,v,u,c,mx])=>`<div class="kpi"><div class="kpi-lbl">${l}</div><div class="kpi-val" style="color:${c}">${v}<small>${u}</small></div><div class="kpi-bar"><div class="kpi-fill" style="width:${l==='RSSI'?Math.max(10,Math.min(100,((m.rssi+120)/60)*100)):isNaN(parseFloat(v))?0:Math.min(100,Math.max(6,(parseFloat(v)/mx)*100))}%;background:${c}"></div></div></div>`).join('');
+      document.getElementById('xiaoRfCards').innerHTML = [['Signal RSSI',fmt(m.rssi,0),'dBm','#4ade80',Math.max(8,Math.min(100,((m.rssi+120)/60)*100))],['Clarity SNR',fmt(m.snr,1),'dB','#c084fc',Math.max(8,Math.min(100,((m.snr+20)/30)*100))],['Data Rate',m.dr!=null?'DR'+m.dr:'--',sfMap[m.dr]||'','#38bdf8',m.dr!=null?((m.dr+1)/6)*100:0],['Channel Freq',m.frequency?(m.frequency/1e6).toFixed(4):'--','MHz','#a3e635',70],['Frame Count',m.f_cnt??'--','pkts','#fb923c',100]].map(([l,v,u,c,p])=>`<div class="kpi"><div class="kpi-lbl">${l}</div><div class="kpi-val" style="color:${c};font-size:1.5rem">${v}<small>${u}</small></div><div class="kpi-bar"><div class="kpi-fill" style="width:${p}%;background:${c}"></div></div></div>`).join('');
+      const h = d.rf_history || {};
+      drawRfPlot('xiaoRssiChart', h.rssi || [], '#4ade80', ' dBm', -110);
+      drawRfPlot('xiaoSnrChart', h.snr || [], '#c084fc', ' dB', 0);
     }
 
     async function load() {
       try {
-        const res = await fetch(FIREBASE_JSON_URL);
-        const data = await res.json();
-        if (!data || !data.devices) throw new Error("Empty feed");
-        document.getElementById("updated").textContent = "Last sync: " + new Date(data.updated_at).toLocaleString();
-        const html = Object.values(data.devices).map(d => {
-          const m = d.metrics || {};
-          const score = d.type === "indoor" ? m.iaq : d.type === "outdoor" ? m.aqi : null;
-          const items = d.type === "indoor" ? [
-            ["IAQ", fmt(m.iaq, 1), ""], ["CO₂", fmt(m.co2_ppm, 0), " ppm"], ["TVOC", fmt(m.tvoc_ppb, 0), " ppb"],
-            ["Temp", fmt(m.temperature_c, 1), " °C"], ["Hum", fmt(m.humidity_pct, 1), " %"], ["RSSI", fmt(m.rssi, 0), " dBm"]
-          ] : d.type === "outdoor" ? [
-            ["AQI", fmt(m.aqi, 0), ""], ["PM2.5", fmt(m.pm2_5, 0), " µg/m³"], ["PM10", fmt(m.pm10, 0), " µg/m³"],
-            ["Temp", fmt(m.temperature_c, 1), " °C"], ["Hum", fmt(m.humidity_pct, 1), " %"], ["RSSI", fmt(m.rssi, 0), " dBm"]
-          ] : [
-            ["Temp", fmt(m.temperature_c, 1), " °C"], ["Hum", fmt(m.humidity_pct, 1), " %"], ["Water", fmt(m.water_raw, 0), m.water_leak ? " LEAK" : " DRY"],
-            ["Motion", m.motion ? "YES" : "NO", ""], ["RSSI", fmt(m.rssi, 0), " dBm"], ["SNR", fmt(m.snr, 1), " dB"]
-          ];
-          const badge = d.type === "bench"
-            ? `<div class="chip" style="background:${m.water_leak ? '#f87171' : '#38bdf8'}">${m.water_leak ? 'LEAK' : 'OK'}</div>`
-            : `<div class="chip" style="background:${colorFor(score)}">${score == null ? '--' : Math.round(score)}</div>`;
-          return `<div class="card">
-            <div class="hdr"><div><div class="name">${d.label}</div><div class="meta">${d.name} • ${age(d.last_time)}</div></div>${badge}</div>
-            <div class="metrics">${items.map(([l,v,u]) => `<div class="box"><div class="lbl">${l}</div><div class="val">${v}<small>${u}</small></div></div>`).join("")}</div>
-          </div>`;
-        }).join("");
-        document.getElementById("grid").innerHTML = html;
-      } catch (e) {
-        document.getElementById("status").textContent = "WAITING FOR FIREBASE URL";
-        document.getElementById("updated").textContent = "Set FIREBASE_JSON_URL in public_dashboard.html after creating your Firebase Realtime Database.";
-      }
+        const res = await fetch(FIREBASE_JSON_URL + '?t=' + Date.now());
+        SNAP = await res.json();
+        document.getElementById('updTime').textContent = new Date(SNAP.updated_at).toLocaleTimeString([], { hour12: false });
+        renderAll(); renderSaqs(); renderIaqs(); renderXiao();
+      } catch (e) {}
     }
-    load();
-    setInterval(load, 30000);
+    load(); setInterval(load, 30000);
   </script>
 </body>
 </html>
